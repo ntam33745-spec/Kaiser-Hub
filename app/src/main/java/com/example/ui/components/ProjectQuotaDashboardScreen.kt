@@ -95,6 +95,7 @@ fun ProjectQuotaDashboardScreen(
     onUseProject: (String) -> Unit,
     onToggleEnabled: (String, Boolean) -> Unit,
     onAddProject: (label: String, apiKey: String, tier: ProjectTier, rpm: Int?, rpd: Int?, tpm: Int?) -> Unit,
+    onQuickAddKey: (apiKey: String) -> Unit = {},
     onBulkImportProjects: (rawList: String, tier: ProjectTier, rpm: Int?, rpd: Int?, tpm: Int?) -> Unit = { _, _, _, _, _ -> },
     onUpdateProject: (id: String, label: String, tier: ProjectTier, enabled: Boolean, rpm: Int?, rpd: Int?, tpm: Int?, newKey: String?) -> Unit,
     onRemoveProject: (String) -> Unit,
@@ -176,7 +177,7 @@ fun ProjectQuotaDashboardScreen(
                                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    text = "Add",
+                                    text = "Nhập Key",
                                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                                 )
                             }
@@ -249,10 +250,52 @@ fun ProjectQuotaDashboardScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "generativelanguage.googleapis.com does not return x-ratelimit-* quota headers. Amen tracks local usageMetadata (RPM/TPM/RPD) per project and parses QuotaFailure/RetryInfo on 429 errors. Missing limits show as \"unknown\" — confirm live caps in Google AI Studio → Rate Limits or enter them manually.",
+                            text = "generativelanguage.googleapis.com does not return x-ratelimit-* quota headers. Kaiser-Hub tracks local usageMetadata (RPM/TPM/RPD) per API key and parses QuotaFailure/RetryInfo on 429 errors.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+            }
+
+            if (projects.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Security,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(32.dp),
+                            )
+                            Text(
+                                text = "Chưa có Gemini API key nào",
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Kaiser-Hub chạy 100% bằng API key trực tiếp. Nhấn \"Nhập Key\" để dán key và bắt đầu sử dụng ngay.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Button(
+                                onClick = { showAddDialog = true },
+                                shape = RoundedCornerShape(8.dp),
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Nhập Gemini API Key")
+                            }
+                        }
                     }
                 }
             }
@@ -334,12 +377,10 @@ fun ProjectQuotaDashboardScreen(
     }
 
     if (showAddDialog) {
-        ProjectEditorDialog(
-            title = "Add Gemini Project",
-            initial = null,
+        QuickAddKeyDialog(
             onDismiss = { showAddDialog = false },
-            onSave = { label, apiKey, tier, rpm, rpd, tpm ->
-                onAddProject(label, apiKey, tier, rpm, rpd, tpm)
+            onSaveKey = { apiKey ->
+                onQuickAddKey(apiKey)
                 showAddDialog = false
             },
         )
@@ -382,7 +423,7 @@ fun ProjectQuotaDashboardScreen(
             onDismissRequest = { deletingProject = null },
             title = { Text("Remove project?") },
             text = {
-                Text("Remove \"${target.label}\" and delete its Keystore-encrypted API key from this device? If it is currently active, Amen will revert to the built-in Firebase AI project.")
+                Text("Xóa \"${target.label}\" và xóa API key đã mã hóa trong AndroidKeyStore khỏi thiết bị?")
             },
             confirmButton = {
                 Button(
@@ -703,6 +744,74 @@ private fun QuotaMeterRow(
 }
 
 @Composable
+private fun QuickAddKeyDialog(
+    onDismiss: () -> Unit,
+    onSaveKey: (apiKey: String) -> Unit,
+) {
+    var apiKey by remember { mutableStateOf("") }
+    var showKey by remember { mutableStateOf(false) }
+    val trimmed = apiKey.trim()
+    val canSave = trimmed.length >= 16
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Nhập Gemini API Key",
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Chỉ cần dán API key — không cần nhập tên project, RPM, RPD hay TPM. App sẽ tự kiểm tra key, tự gắn nhãn project (nếu Google trả header, hoặc theo 4 ký tự cuối), mã hóa bằng AndroidKeyStore và dùng ngay.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("Gemini API Key") },
+                    placeholder = { Text("AIza...") },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(
+                                imageVector = if (showKey) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = stringResource(R.string.cd_toggle_key_visibility),
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quick_api_key_input"),
+                )
+                Text(
+                    text = "Lưu ý: API Gemini công khai không trả Project ID gốc từ API key, nên app sẽ tự đặt tên dạng Gemini ••••xxxx để dễ phân biệt.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = canSave,
+                onClick = { onSaveKey(trimmed) },
+                modifier = Modifier.testTag("quick_api_key_save_button"),
+            ) { Text("Lưu & dùng ngay") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Hủy") }
+        },
+    )
+}
+
+@Composable
 private fun ProjectEditorDialog(
     title: String,
     initial: GeminiProjectEntry?,
@@ -712,6 +821,9 @@ private fun ProjectEditorDialog(
     var label by remember(initial) { mutableStateOf(initial?.label.orEmpty()) }
     var apiKey by remember(initial) { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
+    var showAdvanced by remember(initial) {
+        mutableStateOf(initial?.rpmLimit != null || initial?.rpdLimit != null || initial?.tpmLimit != null)
+    }
     var tier by remember(initial) { mutableStateOf(initial?.tier ?: ProjectTier.FREE_TIER) }
     var rpmText by remember(initial) { mutableStateOf(initial?.rpmLimit?.toString().orEmpty()) }
     var rpdText by remember(initial) { mutableStateOf(initial?.rpdLimit?.toString().orEmpty()) }
@@ -732,7 +844,7 @@ private fun ProjectEditorDialog(
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
-                    label = { Text("Project label") },
+                    label = { Text("Tên hiển thị") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -740,10 +852,10 @@ private fun ProjectEditorDialog(
                     OutlinedTextField(
                         value = apiKey,
                         onValueChange = { apiKey = it },
-                        label = { Text(if (isAdding) "Gemini API Key" else "Replace API Key (optional)") },
+                        label = { Text(if (isAdding) "Gemini API Key" else "Đổi API Key (tùy chọn)") },
                         placeholder = {
                             if (!isAdding && initial != null) {
-                                Text("Stored: ${initial.maskedKeyLast4}")
+                                Text("Đang lưu: ${initial.maskedKeyLast4}")
                             }
                         },
                         singleLine = true,
@@ -759,47 +871,53 @@ private fun ProjectEditorDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProjectTier.entries.forEach { t ->
-                        FilterChip(
-                            selected = tier == t,
-                            onClick = { tier = t },
-                            label = {
-                                Text(t.label, style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily))
-                            },
+                TextButton(
+                    onClick = { showAdvanced = !showAdvanced },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = if (showAdvanced) "Ẩn giới hạn nâng cao (RPM/RPD/TPM)" else "Tùy chọn nâng cao (Tier / RPM / RPD / TPM)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                    )
+                }
+                if (showAdvanced) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProjectTier.entries.forEach { t ->
+                            FilterChip(
+                                selected = tier == t,
+                                onClick = { tier = t },
+                                label = {
+                                    Text(t.label, style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily))
+                                },
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = rpmText,
+                            onValueChange = { rpmText = it.filter(Char::isDigit) },
+                            label = { Text("RPM") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = rpdText,
+                            onValueChange = { rpdText = it.filter(Char::isDigit) },
+                            label = { Text("RPD") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = tpmText,
+                            onValueChange = { tpmText = it.filter(Char::isDigit) },
+                            label = { Text("TPM") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                }
-                Text(
-                    text = "Optional known limits from AI Studio (leave blank for \"unknown\"):",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
-                        value = rpmText,
-                        onValueChange = { rpmText = it.filter(Char::isDigit) },
-                        label = { Text("RPM") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = rpdText,
-                        onValueChange = { rpdText = it.filter(Char::isDigit) },
-                        label = { Text("RPD") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = tpmText,
-                        onValueChange = { tpmText = it.filter(Char::isDigit) },
-                        label = { Text("TPM") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
                 }
             }
         },
@@ -816,10 +934,10 @@ private fun ProjectEditorDialog(
                         tpmText.toIntOrNull(),
                     )
                 },
-            ) { Text("Save") }
+            ) { Text("Lưu") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text("Hủy") }
         },
     )
 }
@@ -831,10 +949,6 @@ private fun BulkImportProjectsDialog(
     onImport: (rawList: String, tier: ProjectTier, rpm: Int?, rpd: Int?, tpm: Int?) -> Unit,
 ) {
     var rawText by remember { mutableStateOf("") }
-    var tier by remember { mutableStateOf(ProjectTier.FREE_TIER) }
-    var rpmText by remember { mutableStateOf("") }
-    var rpdText by remember { mutableStateOf("") }
-    var tpmText by remember { mutableStateOf("") }
     val remaining = (500 - currentCount).coerceAtLeast(0)
 
     AlertDialog(
@@ -846,7 +960,7 @@ private fun BulkImportProjectsDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "Mỗi dòng 1 key (còn trống $remaining slot). Hỗ trợ:\n• AIza...\n• TenProject|AIza...\nTất cả được mã hóa bằng AndroidKeyStore. Chỉ đổi project thủ công, không tự xoay.",
+                    text = "Chỉ cần dán danh sách API key, mỗi dòng 1 key (còn trống $remaining slot) — không cần nhập RPM/RPD/TPM. Có thể dùng dạng AIza... hoặc Ten|AIza... Tất cả được mã hóa bằng AndroidKeyStore.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -854,51 +968,14 @@ private fun BulkImportProjectsDialog(
                     value = rawText,
                     onValueChange = { rawText = it },
                     label = { Text("Danh sách Gemini API key") },
+                    placeholder = { Text("AIzaSy...\nAIzaSy...") },
                     minLines = 5,
-                    maxLines = 9,
+                    maxLines = 10,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("bulk_keys_input"),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = tier == ProjectTier.FREE_TIER,
-                        onClick = { tier = ProjectTier.FREE_TIER },
-                        label = { Text("FREE_TIER") },
-                    )
-                    FilterChip(
-                        selected = tier == ProjectTier.PAYG_TIER,
-                        onClick = { tier = ProjectTier.PAYG_TIER },
-                        label = { Text("PAYG_TIER") },
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = rpmText,
-                        onValueChange = { rpmText = it.filter(Char::isDigit) },
-                        label = { Text("RPM") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = rpdText,
-                        onValueChange = { rpdText = it.filter(Char::isDigit) },
-                        label = { Text("RPD") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = tpmText,
-                        onValueChange = { tpmText = it.filter(Char::isDigit) },
-                        label = { Text("TPM") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
             }
         },
         confirmButton = {
@@ -907,10 +984,10 @@ private fun BulkImportProjectsDialog(
                 onClick = {
                     onImport(
                         rawText,
-                        tier,
-                        rpmText.toIntOrNull(),
-                        rpdText.toIntOrNull(),
-                        tpmText.toIntOrNull(),
+                        ProjectTier.FREE_TIER,
+                        null,
+                        null,
+                        null,
                     )
                 },
                 modifier = Modifier.testTag("bulk_import_confirm_button"),

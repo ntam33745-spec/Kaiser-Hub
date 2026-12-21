@@ -1,13 +1,13 @@
 <resources>
-    <string name="app_name">Amen</string>
-    <string name="app_tagline">Gemini &amp; Runtime</string>
+    <string name="app_name">Kaiser-Hub</string>
+    <string name="app_tagline">Direct Gemini API &amp; Bot Hub</string>
     <string name="nav_agent">Agent</string>
     <string name="nav_skills">Skills</string>
     <string name="nav_lab">Lab</string>
     <string name="nav_memory">Memory</string>
     <string name="nav_settings">Settings</string>
-    <string name="cd_agent_avatar">Amen Agent Avatar</string>
-    <string name="cd_hero_banner">Amen Runtime Network Banner</string>
+    <string name="cd_agent_avatar">Kaiser-Hub Logo</string>
+    <string name="cd_hero_banner">Kaiser-Hub Banner</string>
     <string name="cd_new_session">Create new session</string>
     <string name="cd_sessions_drawer">Open session list</string>
     <string name="cd_send_message">Send message</string>

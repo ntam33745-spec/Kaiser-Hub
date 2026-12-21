@@ -18,9 +18,10 @@ import java.util.UUID
  *
  * Strictly MANUAL selection only:
  * - Active project ONLY changes when the operator calls [setActiveProject] from the UI
- *   (or reverts to the built-in entry if the active custom entry is explicitly deleted).
+ *   (or after explicitly verifying and saving a new API key).
  * - NEVER rotates keys or switches projects automatically on errors or quota exhaustion.
  * - API keys are stored exclusively inside [ApiKeyVault] (AndroidKeyStore AES-256-GCM).
+ * - 100% direct Gemini REST API — no built-in Firebase AI project.
  */
 data class BulkImportResult(
     val added: Int,
@@ -52,7 +53,7 @@ class ProjectQuotaRegistry(
     private val _projectsFlow = MutableStateFlow<List<GeminiProjectEntry>>(emptyList())
     val projectsFlow: StateFlow<List<GeminiProjectEntry>> = _projectsFlow.asStateFlow()
 
-    private val _activeProjectIdFlow = MutableStateFlow(GeminiProjectEntry.BUILT_IN_PROJECT_ID)
+    private val _activeProjectIdFlow = MutableStateFlow("")
     val activeProjectIdFlow: StateFlow<String> = _activeProjectIdFlow.asStateFlow()
 
     private val _lastRefreshAtMsFlow = MutableStateFlow<Long?>(null)
@@ -63,12 +64,12 @@ class ProjectQuotaRegistry(
         publishLocked()
     }
 
-    fun getActiveProject(): GeminiProjectEntry {
+    fun getActiveProject(): GeminiProjectEntry? {
         synchronized(lock) {
             pruneWindowsLocked(System.currentTimeMillis())
             val activeId = _activeProjectIdFlow.value
+            if (activeId.isBlank()) return null
             return rawEntries.firstOrNull { it.id == activeId }
-                ?: rawEntries.first { it.isBuiltIn }
         }
     }
 
@@ -91,13 +92,18 @@ class ProjectQuotaRegistry(
         rpdLimit: Int?,
         tpmLimit: Int?,
     ): Result<GeminiProjectEntry> = runCatching {
-        val cleanLabel = label.trim()
         val cleanKey = rawApiKey.trim()
-        require(cleanLabel.isNotEmpty()) { "Project label is required." }
-        require(cleanKey.isNotEmpty()) { "API key is required." }
+        require(cleanKey.isNotEmpty()) { "Vui lòng nhập Gemini API key." }
+        require(cleanKey.length >= 16) { "API key quá ngắn hoặc không hợp lệ." }
+        val masked = AndroidKeystoreApiKeyVault.maskKeyLast4(cleanKey)
+        val cleanLabel = label.trim().ifBlank { "Gemini $masked" }
         synchronized(lock) {
             val customCount = rawEntries.count { !it.isBuiltIn }
             require(customCount < MAX_PROJECTS) { "Đã đạt giới hạn tối đa $MAX_PROJECTS API key Gemini." }
+            val isDuplicate = rawEntries
+                .filter { !it.isBuiltIn }
+                .any { entry -> runCatching { keyVault.getKey(entry.id) }.getOrNull()?.trim() == cleanKey }
+            require(!isDuplicate) { "API key này đã có sẵn trong danh sách." }
         }
 
         val id = "proj_${UUID.randomUUID().toString().take(8)}"
@@ -283,13 +289,12 @@ class ProjectQuotaRegistry(
     }
 
     fun removeProject(projectId: String): Boolean {
-        if (projectId == GeminiProjectEntry.BUILT_IN_PROJECT_ID) return false
         runCatching { keyVault.removeKey(projectId) }
         synchronized(lock) {
             val removed = rawEntries.removeAll { it.id == projectId }
             usageBuckets.remove(projectId)
             if (removed && _activeProjectIdFlow.value == projectId) {
-                _activeProjectIdFlow.value = GeminiProjectEntry.BUILT_IN_PROJECT_ID
+                _activeProjectIdFlow.value = ""
             }
             if (removed) {
                 saveToDiskLocked()
@@ -509,8 +514,7 @@ class ProjectQuotaRegistry(
 
     private fun loadFromDisk() {
         val now = System.currentTimeMillis()
-        val activeId = prefs.getString(KEY_ACTIVE_PROJECT_ID, GeminiProjectEntry.BUILT_IN_PROJECT_ID)
-            ?.takeIf { it.isNotBlank() } ?: GeminiProjectEntry.BUILT_IN_PROJECT_ID
+        val activeId = prefs.getString(KEY_ACTIVE_PROJECT_ID, "")?.trim().orEmpty()
         val lastRefresh = prefs.getLong(KEY_LAST_REFRESH_MS, 0L).takeIf { it > 0L }
         _lastRefreshAtMsFlow.value = lastRefresh
 
@@ -522,16 +526,17 @@ class ProjectQuotaRegistry(
                     val obj = arr.getJSONObject(i)
                     val id = obj.getString("id")
                     val isBuiltIn = obj.optBoolean("isBuiltIn", id == GeminiProjectEntry.BUILT_IN_PROJECT_ID)
+                    if (isBuiltIn) continue
                     val entry = GeminiProjectEntry(
                         id = id,
-                        label = obj.optString("label", if (isBuiltIn) "Built-in Firebase AI" else "Gemini Project"),
+                        label = obj.optString("label", "Gemini Project"),
                         tier = runCatching {
                             ProjectTier.valueOf(obj.optString("tier", ProjectTier.FREE_TIER.name))
                         }.getOrDefault(ProjectTier.FREE_TIER),
                         enabled = obj.optBoolean("enabled", true),
-                        isBuiltIn = isBuiltIn,
-                        maskedKeyLast4 = obj.optString("maskedKeyLast4", if (isBuiltIn) "App Check" else "••••"),
-                        hasStoredKey = if (isBuiltIn) false else keyVault.hasKey(id),
+                        isBuiltIn = false,
+                        maskedKeyLast4 = obj.optString("maskedKeyLast4", "••••"),
+                        hasStoredKey = keyVault.hasKey(id),
                         createdAtMs = obj.optLong("createdAtMs", now),
                         rpmLimit = obj.optInt("rpmLimit", -1).takeIf { it > 0 },
                         rpdLimit = obj.optInt("rpdLimit", -1).takeIf { it > 0 },
@@ -555,16 +560,10 @@ class ProjectQuotaRegistry(
             }
         }
 
-        if (rawEntries.none { it.isBuiltIn }) {
-            rawEntries.add(0, defaultBuiltInEntry(now))
-            usageBuckets[GeminiProjectEntry.BUILT_IN_PROJECT_ID] =
-                MutableUsageBucket(utcDayKey = GeminiErrorMapper.currentUtcDayKey(now))
-        }
-
-        _activeProjectIdFlow.value = if (rawEntries.any { it.id == activeId }) {
+        _activeProjectIdFlow.value = if (activeId.isNotBlank() && rawEntries.any { it.id == activeId }) {
             activeId
         } else {
-            GeminiProjectEntry.BUILT_IN_PROJECT_ID
+            ""
         }
     }
 
@@ -602,20 +601,6 @@ class ProjectQuotaRegistry(
             .putLong(KEY_LAST_REFRESH_MS, _lastRefreshAtMsFlow.value ?: 0L)
             .apply()
     }
-
-    private fun defaultBuiltInEntry(nowMs: Long): GeminiProjectEntry = GeminiProjectEntry(
-        id = GeminiProjectEntry.BUILT_IN_PROJECT_ID,
-        label = "Built-in Firebase AI",
-        tier = ProjectTier.FREE_TIER,
-        enabled = true,
-        isBuiltIn = true,
-        maskedKeyLast4 = "App Check",
-        hasStoredKey = false,
-        createdAtMs = nowMs,
-        headerRateLimitInfo = "Firebase AI Logic (App Check) — quota headers not exposed; tracking local usage.",
-        nextMinuteResetAtMs = GeminiErrorMapper.nextMinuteResetMs(nowMs),
-        nextUtcMidnightResetAtMs = GeminiErrorMapper.nextUtcMidnightMs(nowMs),
-    )
 
     companion object {
         const val MAX_PROJECTS = 500

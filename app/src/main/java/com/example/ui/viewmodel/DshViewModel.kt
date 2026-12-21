@@ -186,6 +186,39 @@ class DshViewModel(application: Application) : AndroidViewModel(application) {
             .onFailure { _toastMessage.value = "Failed to add project: ${it.localizedMessage}" }
     }
 
+    fun addApiKeyQuick(apiKey: String) {
+        val cleaned = apiKey.trim()
+        if (cleaned.isEmpty()) {
+            _toastMessage.value = "Vui lòng nhập Gemini API key."
+            return
+        }
+        if (_isRefreshingQuotas.value) return
+        viewModelScope.launch {
+            _isRefreshingQuotas.value = true
+            try {
+                repository.addApiKeyQuick(cleaned)
+                    .onSuccess { res ->
+                        val projectNote = if (!res.detectedProjectHint.isNullOrBlank()) {
+                            "Đã nhận diện project \"${res.detectedProjectHint}\""
+                        } else {
+                            "Đã lưu \"${res.entry.label}\" (API Gemini công khai không trả về Project ID gốc)"
+                        }
+                        val statusNote = if (res.activated) {
+                            "và đã chọn dùng ngay."
+                        } else {
+                            "nhưng chưa kích hoạt (${res.probeErrorLabel ?: "kiểm tra lại kết nối"})."
+                        }
+                        _toastMessage.value = "$projectNote $statusNote"
+                    }
+                    .onFailure { err ->
+                        _toastMessage.value = err.localizedMessage ?: "Không thể lưu API key."
+                    }
+            } finally {
+                _isRefreshingQuotas.value = false
+            }
+        }
+    }
+
     fun bulkAddProjects(
         rawList: String,
         tier: ProjectTier,
@@ -824,7 +857,7 @@ class DshViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 TelegramLocalBotEngine.start(app)
             }
-            _toastMessage.value = "Đang khởi động Amen Bot trực tiếp trên máy..."
+            _toastMessage.value = "Đang khởi động Kaiser-Hub Bot trực tiếp trên máy..."
         }
     }
 

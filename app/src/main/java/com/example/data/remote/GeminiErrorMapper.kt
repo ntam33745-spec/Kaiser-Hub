@@ -1,9 +1,6 @@
 package com.example.data.remote
 
 import com.example.data.model.QuotaErrorCategory
-import com.google.firebase.ai.type.QuotaExceededException
-import com.google.firebase.ai.type.RequestTimeoutException
-import com.google.firebase.ai.type.ServerException
 import org.json.JSONObject
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
@@ -158,10 +155,7 @@ object GeminiErrorMapper {
         nowMs: Long = System.currentTimeMillis(),
     ): MappedGeminiError {
         if (throwable is GeminiProjectHttpException) return throwable.mappedError
-        if (throwable is SocketTimeoutException ||
-            throwable is InterruptedIOException ||
-            throwable is RequestTimeoutException
-        ) {
+        if (throwable is SocketTimeoutException || throwable is InterruptedIOException) {
             return MappedGeminiError(
                 httpCode = 504,
                 category = QuotaErrorCategory.TRANSIENT_SERVER_ERROR,
@@ -170,13 +164,6 @@ object GeminiErrorMapper {
             )
         }
         val msg = redactSecret(throwable.localizedMessage ?: throwable.javaClass.simpleName, secretToRedact)
-        if (throwable is QuotaExceededException) {
-            return mapHttpError(429, msg, secretToRedact = secretToRedact, nowMs = nowMs)
-        }
-        if (throwable is ServerException) {
-            val code = HTTP_CODE_REGEX.find(msg)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 503
-            return mapHttpError(code, msg, secretToRedact = secretToRedact, nowMs = nowMs)
-        }
         val embeddedCode = HTTP_CODE_REGEX.find(msg)?.groupValues?.getOrNull(1)?.toIntOrNull()
         if (embeddedCode != null) {
             return mapHttpError(embeddedCode, msg, secretToRedact = secretToRedact, nowMs = nowMs)

@@ -50,7 +50,7 @@ enum class ProviderPreset(
             "gemini-4-hydrogen",
             "gemini-3.5-flash-lite",
         ),
-        docHint = "Dùng chính Gemini Helium. Khi gặp lỗi quá tải tạm thời 503/504 hoặc timeout, tự chuyển theo vòng: helium → neon → carbon → hydrogen → 3.5-flash-lite trong cùng project (không xoay vòng API key khi 429).",
+        docHint = "Chạy 100% qua Direct Gemini REST API bằng API key bạn nhập (mã hóa AndroidKeyStore). Khi gặp lỗi quá tải 503/504 hoặc timeout, tự chuyển theo vòng: helium → neon → carbon → hydrogen → 3.5-flash-lite trên cùng API key.",
     );
 
     companion object {

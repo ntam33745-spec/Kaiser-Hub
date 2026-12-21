@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -78,7 +79,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -213,21 +217,36 @@ fun TelegramBridgeScreen(
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = Color.Black,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_kaiser_logo),
+                    contentDescription = "Kaiser-Hub Logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp)),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Kaiser Bot Hub",
+                    text = "Kaiser-Hub",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Auto-runtime · $toolCount tools · $subagentsCount agents",
+                    text = "100% Direct API · $toolCount tools · $subagentsCount agents",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -247,6 +266,88 @@ fun TelegramBridgeScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Royal Obsidian & Neon Violet Hero Card matching the Kaiser-Hub logo
+            item {
+                val primaryGlow = MaterialTheme.colorScheme.primary
+                val goldAccent = MaterialTheme.colorScheme.tertiary
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, primaryGlow.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        primaryGlow.copy(alpha = 0.30f),
+                                        MaterialTheme.colorScheme.surfaceContainer,
+                                        MaterialTheme.colorScheme.background,
+                                    ),
+                                    radius = 700f,
+                                )
+                            )
+                            .padding(14.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.Black,
+                                border = BorderStroke(1.5.dp, primaryGlow.copy(alpha = 0.8f)),
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_kaiser_logo),
+                                    contentDescription = "Kaiser-Hub emblem",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(RoundedCornerShape(14.dp)),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "KAISER-HUB",
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = if (activeProject != null) {
+                                        "API đang dùng: ${activeProject.label}"
+                                    } else {
+                                        "Chưa chọn API key — nhấn Nhập Key để bắt đầu"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (activeProject != null) MaterialTheme.colorScheme.onSurfaceVariant else goldAccent,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    StatusPill(label = "100% API", color = primaryGlow)
+                                    StatusPill(
+                                        label = if (autoFailover503) "Vòng 503 ON" else "Vòng 503 OFF",
+                                        color = if (autoFailover503) SignalEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Quick Status Strip (Quota 500 keys, Runtime Tools/Skills, Local Chat)
             item {
                 Row(

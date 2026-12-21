@@ -133,7 +133,7 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = "backend: Firebase AI Logic + App Check",
+                                    text = "backend: 100% Direct Gemini REST API",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                                     color = SignalEmerald,
                                 )
@@ -388,7 +388,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Outlined.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         Text(
-                            text = "Gemini tích hợp sẵn chạy bảo mật qua Firebase AI Logic + App Check — không nhúng API key vào APK. Dữ liệu phiên, Skills, Memory và cấu hình Telegram Bridge chỉ lưu cục bộ trên thiết bị.",
+                            text = "Kaiser-Hub chạy 100% bằng Gemini REST API trực tiếp từ API key bạn nhập (mã hóa AES-256-GCM bằng AndroidKeyStore, chỉ gửi qua header x-goog-api-key). Không dùng Firebase AI hay key nhúng sẵn.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import com.example.data.local.AndroidKeystoreApiKeyVault
 import com.example.data.local.DefaultHarnessSeeds
 import com.example.data.local.DshDatabase
 import com.example.data.local.MemoryEntity
@@ -22,7 +23,6 @@ import com.example.data.model.SandboxFile
 import com.example.data.model.StreamingStatus
 import com.example.data.model.TelegramBridgeConfig
 import com.example.data.model.ToolCallTrace
-import com.example.data.remote.FirebaseGeminiClient
 import com.example.data.remote.GeminiErrorMapper
 import com.example.data.remote.GeminiQuotaRestClient
 import com.example.data.remote.TelegramBridgeClient
@@ -35,19 +35,24 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.firstOrNull
 
+data class QuickApiKeyAddResult(
+    val entry: GeminiProjectEntry,
+    val activated: Boolean,
+    val detectedProjectHint: String?,
+    val probeErrorLabel: String?,
+)
+
 class DshRepository(context: Context) {
     private val db = DshDatabase.getInstance(context)
     private val dao = db.dshDao()
     private val settingsStore = SettingsStore(context)
     private val workspace = WorkspaceManager(context)
     private val projectRegistry = ProjectQuotaRegistry(context)
-    private val firebaseGeminiClient = FirebaseGeminiClient()
     private val geminiRestClient = GeminiQuotaRestClient()
     private val telegramBridgeClient = TelegramBridgeClient()
     private val toolRegistry = RuntimeToolRegistry(dao, workspace)
     private val orchestrator = AgentOrchestrator(
         dao = dao,
-        firebaseGeminiClient = firebaseGeminiClient,
         restClient = geminiRestClient,
         projectRegistry = projectRegistry,
         toolRegistry = toolRegistry,
@@ -140,50 +145,42 @@ class DshRepository(context: Context) {
     suspend fun setThemeMode(mode: ThemeMode) = settingsStore.setThemeMode(mode)
     suspend fun testConnection(config: HarnessConfig): ConnectionTestResult {
         val activeProject = projectRegistry.getActiveProject()
+            ?: return ConnectionTestResult(
+                success = false,
+                model = "Direct Gemini API",
+                latencyMs = 0L,
+                statusCode = 401,
+                message = "Chưa có Gemini API key nào được chọn. Hãy mở API Keys → nhấn \"Nhập Key\" để dán key của bạn.",
+            )
         if (!activeProject.enabled) {
             return ConnectionTestResult(
                 success = false,
                 model = activeProject.label,
                 latencyMs = 0L,
                 statusCode = 403,
-                message = "Active project \"${activeProject.label}\" is disabled. Enable it or switch manually in Quota Dashboard.",
+                message = "API key \"${activeProject.label}\" đang bị tắt. Hãy bật lại hoặc chọn key khác.",
             )
         }
-        return if (activeProject.isBuiltIn) {
-            val res = firebaseGeminiClient.testConnection(config)
-            if (res.success) {
-                projectRegistry.recordSuccess(
-                    projectId = activeProject.id,
-                    totalTokens = 0,
-                    headerRateLimitInfo = "Firebase AI Logic (App Check) — quota headers not exposed; tracking local usage.",
-                )
-            } else {
-                val mapped = GeminiErrorMapper.mapHttpError(res.statusCode, res.message)
-                projectRegistry.recordError(activeProject.id, mapped)
-            }
-            res
-        } else {
-            val apiKey = projectRegistry.getDecryptedApiKey(activeProject.id)
-                ?: return ConnectionTestResult(
-                    success = false,
-                    model = activeProject.label,
-                    latencyMs = 0L,
-                    statusCode = 401,
-                    message = "Stored API key missing for \"${activeProject.label}\". Edit it in Quota Dashboard.",
-                )
-            geminiRestClient.testProjectConnection(
-                projectId = activeProject.id,
-                projectLabel = activeProject.label,
-                apiKey = apiKey,
-                config = config,
-                onSuccessUsage = { tokens, headerSummary ->
-                    projectRegistry.recordSuccess(activeProject.id, tokens, headerSummary)
-                },
-                onError = { mapped, headerSummary ->
-                    projectRegistry.recordError(activeProject.id, mapped, headerSummary)
-                },
+        val apiKey = projectRegistry.getDecryptedApiKey(activeProject.id)
+            ?: return ConnectionTestResult(
+                success = false,
+                model = activeProject.label,
+                latencyMs = 0L,
+                statusCode = 401,
+                message = "Không đọc được API key cho \"${activeProject.label}\". Hãy nhập lại trong mục API Keys.",
             )
-        }
+        return geminiRestClient.testProjectConnection(
+            projectId = activeProject.id,
+            projectLabel = activeProject.label,
+            apiKey = apiKey,
+            config = config,
+            onSuccessUsage = { tokens, headerSummary ->
+                projectRegistry.recordSuccess(activeProject.id, tokens, headerSummary)
+            },
+            onError = { mapped, headerSummary ->
+                projectRegistry.recordError(activeProject.id, mapped, headerSummary)
+            },
+        )
     }
 
     // Manual Gemini Project Registry & Quota Dashboard (zero auto-failover/rotation)
@@ -195,6 +192,54 @@ class DshRepository(context: Context) {
         rpdLimit: Int?,
         tpmLimit: Int?,
     ): Result<GeminiProjectEntry> = projectRegistry.addProject(label, rawApiKey, tier, rpmLimit, rpdLimit, tpmLimit)
+
+    suspend fun addApiKeyQuick(rawApiKey: String): Result<QuickApiKeyAddResult> {
+        val cleanKey = rawApiKey.trim()
+        if (cleanKey.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Vui lòng nhập Gemini API key."))
+        }
+        if (cleanKey.length < 16) {
+            return Result.failure(IllegalArgumentException("API key quá ngắn hoặc không hợp lệ."))
+        }
+
+        val probe = geminiRestClient.probeProjectHeaders(cleanKey)
+        val probeHttpCode = probe.mappedError?.httpCode
+        if (probeHttpCode == 400 || probeHttpCode == 401 || probeHttpCode == 403) {
+            val err = probe.mappedError
+            return Result.failure(
+                IllegalArgumentException(
+                    "Key không hợp lệ (HTTP $probeHttpCode): ${err?.detail ?: err?.label ?: "Bị từ chối."}"
+                )
+            )
+        }
+
+        val masked = AndroidKeystoreApiKeyVault.maskKeyLast4(cleanKey)
+        val autoLabel = probe.detectedProjectHint?.let { "Project $it ($masked)" } ?: "Gemini $masked"
+        val saved = projectRegistry.addProject(
+            label = autoLabel,
+            rawApiKey = cleanKey,
+            tier = ProjectTier.FREE_TIER,
+            rpmLimit = null,
+            rpdLimit = null,
+            tpmLimit = null,
+        ).getOrElse { return Result.failure(it) }
+
+        projectRegistry.recordHeaderCheck(
+            projectId = saved.id,
+            headerRateLimitInfo = probe.headerSummary,
+            mappedError = probe.mappedError,
+        )
+
+        val activated = probe.mappedError == null && projectRegistry.setActiveProject(saved.id).isSuccess
+        return Result.success(
+            QuickApiKeyAddResult(
+                entry = saved,
+                activated = activated,
+                detectedProjectHint = probe.detectedProjectHint,
+                probeErrorLabel = probe.mappedError?.label,
+            )
+        )
+    }
 
     fun bulkAddProjects(
         rawList: String,
@@ -229,29 +274,21 @@ class DshRepository(context: Context) {
         val snapshot = projectRegistry.projectsFlow.value
         for (proj in snapshot) {
             if (!proj.enabled) continue
-            if (proj.isBuiltIn) {
+            val apiKey = projectRegistry.getDecryptedApiKey(proj.id)
+            if (apiKey.isNullOrBlank()) {
+                val mapped = GeminiErrorMapper.mapHttpError(401, "Stored API key could not be decrypted.")
                 projectRegistry.recordHeaderCheck(
                     projectId = proj.id,
-                    headerRateLimitInfo = "Firebase AI Logic (App Check) — quota headers not exposed; tracking local usage.",
-                    mappedError = null,
+                    headerRateLimitInfo = GeminiProjectEntry.HEADER_QUOTA_NOT_EXPOSED,
+                    mappedError = mapped,
                 )
             } else {
-                val apiKey = projectRegistry.getDecryptedApiKey(proj.id)
-                if (apiKey.isNullOrBlank()) {
-                    val mapped = GeminiErrorMapper.mapHttpError(401, "Stored API key could not be decrypted.")
-                    projectRegistry.recordHeaderCheck(
-                        projectId = proj.id,
-                        headerRateLimitInfo = GeminiProjectEntry.HEADER_QUOTA_NOT_EXPOSED,
-                        mappedError = mapped,
-                    )
-                } else {
-                    val probe = geminiRestClient.probeProjectHeaders(apiKey)
-                    projectRegistry.recordHeaderCheck(
-                        projectId = proj.id,
-                        headerRateLimitInfo = probe.headerSummary,
-                        mappedError = probe.mappedError,
-                    )
-                }
+                val probe = geminiRestClient.probeProjectHeaders(apiKey)
+                projectRegistry.recordHeaderCheck(
+                    projectId = proj.id,
+                    headerRateLimitInfo = probe.headerSummary,
+                    mappedError = probe.mappedError,
+                )
             }
         }
         projectRegistry.markRefreshedNow()

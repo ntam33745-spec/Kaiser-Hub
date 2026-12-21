@@ -1,6 +1,6 @@
 {
-  "name": "Amen",
-  "description": "Standalone on-device AI Agent Harness inspired by deepseek-harness with modular Runtime Skills, Tools, Subagents, Memory, and Schedules running directly inside the app.",
+  "name": "Kaiser-Hub",
+  "description": "Kaiser-Hub — Trung tâm điều phối Telegram Bot & AI Agent chạy 100% bằng Gemini REST API trực tiếp kèm 21 Runtime Tools, Skills động từ GitHub và dự phòng lỗi 503 theo vòng.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

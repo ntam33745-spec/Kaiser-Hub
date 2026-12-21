@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_agent_avatar"
+        android:drawable="@drawable/ic_kaiser_logo"
         android:gravity="center" />
 </layer-list>

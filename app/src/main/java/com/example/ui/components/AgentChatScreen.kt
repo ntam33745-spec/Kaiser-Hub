@@ -930,7 +930,7 @@ fun AgentChatScreen(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = "Tích hợp sẵn qua Firebase AI Logic • không cần API key, không failover",
+                                text = "Chạy 100% qua Direct Gemini REST API • tự chuyển vòng 503",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1051,17 +1051,17 @@ private fun ClaudeCodeWelcome(
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        text = "Welcome to Amen!",
+                        text = "Kaiser-Hub",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
 
                 Text(
-                    text = "  /help for commands • gemini + modular runtime",
+                    text = "  /help để xem lệnh • 100% Direct Gemini API + runtime",
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 11.5.sp,

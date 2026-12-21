@@ -80,7 +80,7 @@ class TelegramBotService : Service() {
             if (existing == null) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "Amen Telegram Bot",
+                    "Kaiser-Hub Telegram Bot",
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
                     description = "Chạy AI Telegram Bot trực tiếp trên thiết bị."
@@ -110,9 +110,9 @@ class TelegramBotService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val title = if (status.botUsername.isNotBlank()) {
-            "Amen Bot (@${status.botUsername})"
+            "Kaiser-Hub (@${status.botUsername})"
         } else {
-            "Amen Telegram Bot"
+            "Kaiser-Hub Telegram Bot"
         }
         val text = "${status.statusText} • ${status.messagesHandled} tin đã xử lý"
 

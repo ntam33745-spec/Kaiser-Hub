@@ -343,10 +343,10 @@ object TelegramLocalBotEngine {
         // Instant /start greeting (zero LLM call)
         if (text.startsWith("/start")) {
             val welcome = buildString {
-                appendLine("* Amen đang chạy trực tiếp trên điện thoại!")
+                appendLine("* Kaiser-Hub đang chạy trực tiếp trên điện thoại!")
                 appendLine("Chat ID của bạn: $chatId")
                 if (allowed.isBlank()) {
-                    appendLine("(Bạn có thể dán ID này vào mục Whitelist Chat ID trong app Amen để khóa bot riêng tư.)")
+                    appendLine("(Bạn có thể dán ID này vào mục Whitelist Chat ID trong app Kaiser-Hub để khóa bot riêng tư.)")
                 }
                 appendLine()
                 appendLine("Lệnh nhanh: /help, /skills, /install <github>, /files, /mem, /calc, /fetch, /json, /time, /device, /reset")

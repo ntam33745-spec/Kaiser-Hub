@@ -18,9 +18,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+data class GeminiTurnResult(
+    val content: String,
+    val traces: List<ToolCallTrace>,
+    val modelUsed: String,
+)
+
 data class HeaderProbeResult(
     val headerSummary: String,
     val mappedError: MappedGeminiError?,
+    val detectedProjectHint: String? = null,
 )
 
 /**
@@ -58,7 +65,7 @@ class GeminiQuotaRestClient {
         onSuccessUsage: (totalTokens: Int, headerSummary: String) -> Unit,
         onError: (MappedGeminiError, headerSummary: String?) -> Unit,
         executeTool: suspend (name: String, argsJson: String) -> Result<String>,
-    ): FirebaseTurnResult = withContext(Dispatchers.IO) {
+    ): GeminiTurnResult = withContext(Dispatchers.IO) {
         val modelQueue = buildList {
             add(config.activePrimaryModel)
             config.activeFallbackChain.forEach { name ->
@@ -303,7 +310,7 @@ class GeminiQuotaRestClient {
             }
         }
 
-        FirebaseTurnResult(
+        GeminiTurnResult(
             content = finalContent.ifBlank { "(Empty response)" },
             traces = allTraces.toList(),
             modelUsed = if (fallbackIndex > 0) "$activeModel [503 fallback #$fallbackIndex]" else activeModel,
@@ -349,9 +356,14 @@ class GeminiQuotaRestClient {
         try {
             client.newCall(req).execute().use { resp ->
                 val summary = extractRateLimitHeadersSummary(resp.headers.names(), resp::header)
+                val projectHint = extractProjectHint(resp.headers.names(), resp::header)
                 val body = resp.body?.string().orEmpty()
                 if (resp.isSuccessful) {
-                    HeaderProbeResult(headerSummary = summary, mappedError = null)
+                    HeaderProbeResult(
+                        headerSummary = summary,
+                        mappedError = null,
+                        detectedProjectHint = projectHint,
+                    )
                 } else {
                     val mapped = GeminiErrorMapper.mapHttpError(
                         httpCode = resp.code,
@@ -359,7 +371,11 @@ class GeminiQuotaRestClient {
                         retryAfterHeader = resp.header("Retry-After"),
                         secretToRedact = apiKey,
                     )
-                    HeaderProbeResult(headerSummary = summary, mappedError = mapped)
+                    HeaderProbeResult(
+                        headerSummary = summary,
+                        mappedError = mapped,
+                        detectedProjectHint = projectHint,
+                    )
                 }
             }
         } catch (e: Exception) {
@@ -440,6 +456,25 @@ class GeminiQuotaRestClient {
         } else {
             found.joinToString(" • ")
         }
+    }
+
+    private fun extractProjectHint(
+        headerNames: Set<String>,
+        lookup: (String) -> String?,
+    ): String? {
+        val candidateNames = listOf(
+            "x-goog-user-project",
+            "x-goog-project-id",
+            "x-cloud-project-id",
+            "x-google-project-id",
+        )
+        for (name in headerNames) {
+            if (name.lowercase() in candidateNames) {
+                val value = lookup(name)?.trim()
+                if (!value.isNullOrBlank()) return value.take(48)
+            }
+        }
+        return null
     }
 
     private fun convertOpenAiToolsToRestJson(arr: JSONArray): JSONArray {

@@ -11,11 +11,10 @@ import com.example.data.model.HarnessConfig
 import com.example.data.model.StreamingStatus
 import com.example.data.model.ToolCallTrace
 import com.example.data.model.ToolTraceStatus
-import com.example.data.remote.FirebaseGeminiClient
-import com.example.data.remote.FirebaseTurnResult
 import com.example.data.remote.GeminiErrorMapper
 import com.example.data.remote.GeminiProjectHttpException
 import com.example.data.remote.GeminiQuotaRestClient
+import com.example.data.remote.GeminiTurnResult
 import org.json.JSONObject
 
 data class AgentRunResult(
@@ -28,7 +27,6 @@ data class AgentRunResult(
 
 class AgentOrchestrator(
     private val dao: DshDao,
-    private val firebaseGeminiClient: FirebaseGeminiClient,
     private val restClient: GeminiQuotaRestClient,
     private val projectRegistry: ProjectQuotaRegistry,
     private val toolRegistry: RuntimeToolRegistry,
@@ -175,85 +173,52 @@ class AgentOrchestrator(
         val maxSteps = if (useRuntime) config.maxToolSteps.coerceIn(1, 12) else 1
 
         val activeProject = projectRegistry.getActiveProject()
+            ?: throw IllegalStateException(
+                "Chưa có Gemini API key nào được chọn. Hãy mở API Keys → nhấn \"Nhập Key\" để dán key của bạn."
+            )
         if (!activeProject.enabled) {
             throw IllegalStateException(
-                "Active project \"${activeProject.label}\" is disabled. Open Quota Dashboard to enable it or switch manually."
+                "API key \"${activeProject.label}\" đang bị tắt. Hãy bật lại hoặc chọn key khác trong mục API Keys."
             )
         }
 
-        val fbResult: FirebaseTurnResult = if (activeProject.isBuiltIn) {
-            try {
-                firebaseGeminiClient.runChatTurn(
-                    config = config,
-                    systemPrompt = systemPrompt,
-                    history = history,
-                    userPrompt = userPrompt,
-                    openAiToolsJson = toolsJson,
-                    maxSteps = maxSteps,
-                    onStatus = onStatus,
-                    onUsageTokens = { tokens ->
-                        projectRegistry.recordSuccess(
-                            projectId = activeProject.id,
-                            totalTokens = tokens,
-                            headerRateLimitInfo = "Firebase AI Logic (App Check) — quota headers not exposed; tracking local usage.",
-                        )
-                    },
-                    executeTool = { name, argsJson ->
-                        toolRegistry.execute(
-                            toolName = name,
-                            argumentsJson = argsJson,
-                            subagentRunner = { subId, task ->
-                                runSubagentTask(config, activeProject, subId, task)
-                            },
-                        )
-                    },
-                )
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val mapped = GeminiErrorMapper.mapThrowable(e)
-                projectRegistry.recordError(activeProject.id, mapped)
-                throw GeminiProjectHttpException(activeProject.id, mapped)
-            }
-        } else {
-            val apiKey = projectRegistry.getDecryptedApiKey(activeProject.id)
-                ?: throw IllegalStateException(
-                    "Stored API key missing for \"${activeProject.label}\". Edit this project in Quota Dashboard or switch manually."
-                )
-            restClient.runChatTurn(
-                projectId = activeProject.id,
-                apiKey = apiKey,
-                config = config,
-                systemPrompt = systemPrompt,
-                history = history,
-                userPrompt = userPrompt,
-                openAiToolsJson = toolsJson,
-                maxSteps = maxSteps,
-                onStatus = onStatus,
-                onSuccessUsage = { tokens, headerSummary ->
-                    projectRegistry.recordSuccess(activeProject.id, tokens, headerSummary)
-                },
-                onError = { mapped, headerSummary ->
-                    projectRegistry.recordError(activeProject.id, mapped, headerSummary)
-                },
-                executeTool = { name, argsJson ->
-                    toolRegistry.execute(
-                        toolName = name,
-                        argumentsJson = argsJson,
-                        subagentRunner = { subId, task ->
-                            runSubagentTask(config, activeProject, subId, task)
-                        },
-                    )
-                },
+        val apiKey = projectRegistry.getDecryptedApiKey(activeProject.id)
+            ?: throw IllegalStateException(
+                "Không đọc được API key cho \"${activeProject.label}\". Vui lòng nhập lại key trong mục API Keys."
             )
-        }
+        val turnResult: GeminiTurnResult = restClient.runChatTurn(
+            projectId = activeProject.id,
+            apiKey = apiKey,
+            config = config,
+            systemPrompt = systemPrompt,
+            history = history,
+            userPrompt = userPrompt,
+            openAiToolsJson = toolsJson,
+            maxSteps = maxSteps,
+            onStatus = onStatus,
+            onSuccessUsage = { tokens, headerSummary ->
+                projectRegistry.recordSuccess(activeProject.id, tokens, headerSummary)
+            },
+            onError = { mapped, headerSummary ->
+                projectRegistry.recordError(activeProject.id, mapped, headerSummary)
+            },
+            executeTool = { name, argsJson ->
+                toolRegistry.execute(
+                    toolName = name,
+                    argumentsJson = argsJson,
+                    subagentRunner = { subId, task ->
+                        runSubagentTask(config, activeProject, subId, task)
+                    },
+                )
+            },
+        )
         val totalMs = (System.nanoTime() - startAllNs) / 1_000_000L
         val modeTag = if (useRuntime) "runtime" else "direct"
         return AgentRunResult(
-            content = fbResult.content,
+            content = turnResult.content,
             reasoningContent = "",
-            traces = fbResult.traces,
-            modelUsed = "${fbResult.modelUsed} ($modeTag · ${activeProject.label})",
+            traces = turnResult.traces,
+            modelUsed = "${turnResult.modelUsed} ($modeTag · ${activeProject.label})",
             totalLatencyMs = totalMs,
         )
     }
@@ -267,31 +232,23 @@ class AgentOrchestrator(
         val sub = dao.getSubagentById(subagentId)
             ?: dao.getSubagentById("researcher")
         val sysPrompt = normalizeLegacyBranding(
-            sub?.systemPrompt ?: "You are a focused specialist subagent inside Amen. Answer concisely."
+            sub?.systemPrompt ?: "You are a focused specialist subagent inside Kaiser-Hub. Answer concisely."
         )
-        return if (activeProject.isBuiltIn) {
-            firebaseGeminiClient.runSubagentTask(
-                config = config,
-                systemPrompt = sysPrompt,
-                task = task,
-            )
-        } else {
-            val apiKey = projectRegistry.getDecryptedApiKey(activeProject.id)
-                ?: throw IllegalStateException("Stored API key missing for \"${activeProject.label}\".")
-            restClient.runSubagentTask(
-                projectId = activeProject.id,
-                apiKey = apiKey,
-                config = config,
-                systemPrompt = sysPrompt,
-                task = task,
-                onSuccessUsage = { tokens, headerSummary ->
-                    projectRegistry.recordSuccess(activeProject.id, tokens, headerSummary)
-                },
-                onError = { mapped, headerSummary ->
-                    projectRegistry.recordError(activeProject.id, mapped, headerSummary)
-                },
-            )
-        }
+        val apiKey = projectRegistry.getDecryptedApiKey(activeProject.id)
+            ?: throw IllegalStateException("Không tìm thấy API key cho \"${activeProject.label}\".")
+        return restClient.runSubagentTask(
+            projectId = activeProject.id,
+            apiKey = apiKey,
+            config = config,
+            systemPrompt = sysPrompt,
+            task = task,
+            onSuccessUsage = { tokens, headerSummary ->
+                projectRegistry.recordSuccess(activeProject.id, tokens, headerSummary)
+            },
+            onError = { mapped, headerSummary ->
+                projectRegistry.recordError(activeProject.id, mapped, headerSummary)
+            },
+        )
     }
 
     private fun buildSystemPrompt(
@@ -315,7 +272,7 @@ class AgentOrchestrator(
             }
             appendLine(normalizeLegacyBranding(subagent.systemPrompt.trim()))
             appendLine()
-            appendLine("Runtime Environment: Amen Android (Gemini + 21 local runtime tools including dynamic GitHub Skill install, Skills, Memory, Subagents, and real GitHub Actions workflow export for APK/NDK .so/Python/FFmpeg builds).")
+            appendLine("Runtime Environment: Kaiser-Hub Android (Direct Gemini API + 21 local runtime tools including dynamic GitHub Skill install, Skills, Memory, Subagents, and real GitHub Actions workflow export for APK/NDK .so/Python/FFmpeg builds).")
             if (activeSkills.isNotEmpty()) {
                 appendLine()
                 appendLine("## Active Pinned Runtime Skills")
@@ -339,7 +296,8 @@ class AgentOrchestrator(
     }
 
     private fun normalizeLegacyBranding(text: String): String = text
-        .replace("Deepsheek Hanlless (DSH-Mobile)", "Amen")
-        .replace("Deepsheek Hanlless", "Amen")
-        .replace("inspired by deepseek-harness", "powered by Gemini and modular Runtime Tools")
+        .replace("Deepsheek Hanlless (DSH-Mobile)", "Kaiser-Hub")
+        .replace("Deepsheek Hanlless", "Kaiser-Hub")
+        .replace("Amen", "Kaiser-Hub")
+        .replace("inspired by deepseek-harness", "powered by Gemini Direct API and modular Runtime Tools")
 }

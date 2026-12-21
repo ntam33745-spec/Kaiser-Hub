@@ -11,7 +11,6 @@ import com.example.ui.viewmodel.DshViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             val dshViewModel: DshViewModel = viewModel()

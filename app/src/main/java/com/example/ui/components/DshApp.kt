@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,9 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -178,34 +182,40 @@ fun DshApp(viewModel: DshViewModel) {
                                 .fillMaxHeight()
                                 .padding(horizontal = 14.dp, vertical = 14.dp),
                         ) {
-                            // Claude Code monospace brand header
+                            // Kaiser-Hub Royal brand header with uploaded logo
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                             ) {
-                                Text(
-                                    text = "*",
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color.Black,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_kaiser_logo),
+                                        contentDescription = stringResource(R.string.cd_agent_avatar),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(10.dp)),
+                                    )
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = stringResource(R.string.app_name).lowercase(),
+                                        text = stringResource(R.string.app_name),
                                         style = MaterialTheme.typography.titleMedium.copy(
                                             fontFamily = JetBrainsMonoFontFamily,
-                                            fontWeight = FontWeight.SemiBold,
-                                            letterSpacing = 0.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.6.sp,
                                         ),
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = "gemini + runtime",
+                                        text = "100% direct gemini api",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = JetBrainsMonoFontFamily,
                                         ),
@@ -573,6 +583,7 @@ fun DshApp(viewModel: DshViewModel) {
                                     onUseProject = viewModel::switchActiveProjectManually,
                                     onToggleEnabled = viewModel::toggleProjectEnabled,
                                     onAddProject = viewModel::addProject,
+                                    onQuickAddKey = viewModel::addApiKeyQuick,
                                     onBulkImportProjects = viewModel::bulkAddProjects,
                                     onUpdateProject = viewModel::updateProject,
                                     onRemoveProject = viewModel::removeProject,
