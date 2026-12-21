@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">Amen</string>
+    <string name="app_tagline">Gemini &amp; Runtime</string>
+    <string name="nav_agent">Agent</string>
+    <string name="nav_skills">Skills</string>
+    <string name="nav_lab">Lab</string>
+    <string name="nav_memory">Memory</string>
+    <string name="nav_settings">Settings</string>
+    <string name="cd_agent_avatar">Amen Agent Avatar</string>
+    <string name="cd_hero_banner">Amen Runtime Network Banner</string>
+    <string name="cd_new_session">Create new session</string>
+    <string name="cd_sessions_drawer">Open session list</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_stop_stream">Stop generation</string>
+    <string name="cd_create_skill">Create custom skill</string>
+    <string name="cd_create_memory">Add memory note</string>
+    <string name="cd_create_file">Create workspace file</string>
+    <string name="cd_create_schedule">Create scheduled task</string>
+    <string name="cd_toggle_key_visibility">Toggle API key visibility</string>
+    <string name="cd_copy_content">Copy content</string>
+    <string name="cd_delete_item">Delete item</string>
+    <string name="cd_edit_item">Edit item</string>
+    <string name="cd_run_now">Run now</string>
+    <string name="cd_navigate_back">Navigate back</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "Amen",
+  "description": "Standalone on-device AI Agent Harness inspired by deepseek-harness with modular Runtime Skills, Tools, Subagents, Memory, and Schedules running directly inside the app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
